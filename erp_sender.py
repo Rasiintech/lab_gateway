@@ -130,7 +130,10 @@ class ERPSender:
                          {"analyzer": analyzer, "sample_id": sample_id, "results": json.dumps(results)})
         status = (res or {}).get("status", "?")
         for u in res.get("updated", []):
-            log.info("%s %s -> %s: %s", analyzer, sample_id, u["name"], "; ".join(u["changes"]))
+            log.info("%s %s -> %s%s: %s", analyzer, sample_id, u["name"],
+                     " (after submit)" if u.get("after_submit") else "", "; ".join(u["changes"]))
+        for e in res.get("errors", []):
+            log.error("%s %s: could not update %s: %s", analyzer, sample_id, e["name"], e["error"])
         if res.get("unmapped"):
             log.warning("%s %s: codes not mapped in ERPNext: %s", analyzer, sample_id, ", ".join(res["unmapped"]))
         if res.get("not_on_result"):
