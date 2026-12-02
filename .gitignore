@@ -1,0 +1,7 @@
+# real settings (API keys) - copy config.example.json to config.json on each PC
+config.json
+logs/
+data/
+nssm.exe
+__pycache__/
+*.pyc

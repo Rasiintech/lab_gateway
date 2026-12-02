@@ -1,0 +1,28 @@
+{
+  "erp": {
+    "mode": "api",
+    "url": "http://192.168.7.5",
+    "api_key": "",
+    "api_secret": "",
+    "username": "integration@gmail.com",
+    "password": "CHANGE_ME",
+    "lab_result_types": [
+      "Blood",
+      "Group"
+    ]
+  },
+  "analyzers": [
+    {
+      "name": "AU480",
+      "enabled": true,
+      "driver": "beckman_au",
+      "listen_host": "0.0.0.0",
+      "listen_port": 9998,
+      "allowed_ips": [
+        "192.168.7.75"
+      ],
+      "send_to_erp": true,
+      "driver_settings": {}
+    }
+  ]
+}
