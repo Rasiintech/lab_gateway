@@ -26,7 +26,7 @@ if not defined PY (
 echo Using Python: %PY%
 
 REM Python packages the service needs
-"%PY%" -m pip install --quiet frappeclient
+"%PY%" -m pip install --quiet -r "%~dp0requirements.txt"
 
 if not exist "%~dp0logs" mkdir "%~dp0logs"
 

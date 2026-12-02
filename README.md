@@ -12,7 +12,7 @@
 ## First setup on a PC
 1. `git clone https://github.com/Rasiintech/lab_gateway.git C:\LabGateway`
 2. `copy config.example.json config.json` and fill in `url`, `api_key`, `api_secret` (config.json is never committed).
-3. `python -m pip install frappeclient`
+3. `python -m pip install -r requirements.txt`
 4. Update later with `git pull`, then restart the service.
 
 ## Commands

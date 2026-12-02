@@ -4,8 +4,9 @@
     "url": "http://192.168.7.5",
     "api_key": "",
     "api_secret": "",
-    "username": "integration@gmail.com",
-    "password": "CHANGE_ME",
+    "username": "",
+    "password": "",
+    "timeout": 30,
     "lab_result_types": [
       "Blood",
       "Group"

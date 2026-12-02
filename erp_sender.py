@@ -22,11 +22,67 @@ import os
 import threading
 
 import requests
-from frappeclient import FrappeClient
 
 log = logging.getLogger("erp")
 
 NETWORK_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionError)
+
+
+class AuthError(Exception):
+    """401/403 from ERPNext: session expired or wrong keys."""
+
+
+class ERPError(Exception):
+    """ERPNext returned an error (validation, permission, not found...)."""
+
+
+class ERPClient:
+    """Minimal Frappe REST client (only what the gateway needs). Only dependency: requests."""
+
+    def __init__(self, url, api_key="", api_secret="", username="", password="", timeout=30):
+        self.url = url.rstrip("/")
+        self.timeout = timeout
+        self.s = requests.Session()
+        self.s.headers["Accept"] = "application/json"
+        if api_key and api_secret:
+            self.s.headers["Authorization"] = f"token {api_key}:{api_secret}"
+        elif username:
+            self._handle(self.s.post(f"{self.url}/api/method/login",
+                                     data={"usr": username, "pwd": password}, timeout=timeout))
+        else:
+            raise ERPError("config.json: set api_key/api_secret (or username/password)")
+
+    @staticmethod
+    def _handle(r):
+        if r.status_code in (401, 403):
+            raise AuthError(f"HTTP {r.status_code}: {r.text[:300]}")
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        if r.status_code >= 400 or "exc" in body or "exc_type" in body:
+            msg = body.get("exception") or body.get("_server_messages") or body.get("exc_type") or r.text[:300]
+            raise ERPError(f"HTTP {r.status_code}: {msg}")
+        return body
+
+    def post_api(self, method, params):
+        r = self.s.post(f"{self.url}/api/method/{method}", data=params, timeout=self.timeout)
+        return self._handle(r).get("message")
+
+    def get_list(self, doctype, fields=None, filters=None, limit_page_length=20):
+        params = {"fields": json.dumps(fields or ["name"]), "filters": json.dumps(filters or {}),
+                  "limit_page_length": limit_page_length}
+        r = self.s.get(f"{self.url}/api/resource/{doctype}", params=params, timeout=self.timeout)
+        return self._handle(r).get("data", [])
+
+    def get_doc(self, doctype, name):
+        r = self.s.get(f"{self.url}/api/resource/{doctype}/{name}", timeout=self.timeout)
+        return self._handle(r).get("data")
+
+    def update(self, doc):
+        r = self.s.put(f"{self.url}/api/resource/{doc['doctype']}/{doc['name']}",
+                       json=doc, timeout=self.timeout)
+        return self._handle(r).get("data")
 
 
 def norm(s) -> str:
@@ -56,25 +112,17 @@ class ERPSender:
     # ---- connection ----------------------------------------------------
     def _connect(self):
         c = self.cfg
-        if c.get("api_key") and c.get("api_secret"):
-            self.conn = FrappeClient(c["url"], api_key=c["api_key"], api_secret=c["api_secret"])
-        else:
-            self.conn = FrappeClient(c["url"])
-            self.conn.login(c["username"], c["password"])
+        self.conn = ERPClient(c["url"], c.get("api_key", ""), c.get("api_secret", ""),
+                              c.get("username", ""), c.get("password", ""), int(c.get("timeout", 30)))
 
     def _call(self, fn, *args, **kwargs):
         if self.conn is None:
             self._connect()
         try:
             return getattr(self.conn, fn)(*args, **kwargs)
-        except NETWORK_ERRORS:
-            raise
-        except Exception as exc:
-            text = str(exc)
-            if any(k in text for k in ("401", "403", "Session", "session", "not logged", "Login")):
-                self._connect()
-                return getattr(self.conn, fn)(*args, **kwargs)
-            raise
+        except AuthError:
+            self._connect()                     # session expired: log in again once
+            return getattr(self.conn, fn)(*args, **kwargs)
 
     # ---- api mode ------------------------------------------------------
     def _send_api(self, analyzer: str, sample_id: str, results: list) -> str:
@@ -114,6 +162,7 @@ class ERPSender:
                 log.info("%s %s: %s is submitted - not changed", analyzer, lab_ref, d["name"])
                 continue
             doc = self._call("get_doc", "Lab Result", d["name"])
+            doc.setdefault("doctype", "Lab Result")
             changes = []
             for row in doc.get("normal_test_items") or []:
                 rn = norm(row.get("lab_test_name"))
