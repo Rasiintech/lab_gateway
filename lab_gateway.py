@@ -137,6 +137,8 @@ class AnalyzerServer:
                             self.pool.submit(self.push, rec)
         except (ConnectionError, OSError) as exc:
             log.warning("%s: connection error %r", self.name, exc)
+        except asyncio.CancelledError:      # gateway stopping (Ctrl+C / service stop)
+            raise
         finally:
             log.info("%s: disconnected %s:%s", self.name, *peer)
             self.raw.info("DISCONNECTED %s", peer)
@@ -199,8 +201,9 @@ def main():
     log.info("lab gateway starting (config: %s)", CONFIG_FILE)
     try:
         asyncio.run(run(cfg))
-    except KeyboardInterrupt:
-        log.info("stopped")
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        pass
+    log.info("stopped")
 
 
 if __name__ == "__main__":
